@@ -15,7 +15,17 @@ namespace OpenTelemetryConsoleLogger
 
         public static async Task Main(string[] args)
         {
-
+            // Add tracing provider
+            using var tracerProvider = Sdk.CreateTracerProviderBuilder()
+                .AddSource("OpenTelemetryConsoleLogger")
+                .SetResourceBuilder(ResourceBuilder.CreateDefault().AddService("OpenTelemetryConsoleLogger"))
+                .AddConsoleExporter()
+                .AddOtlpExporter(otlpOptions =>
+                {
+                    otlpOptions.Endpoint = new Uri("http://localhost:5341/ingest/otlp/v1/traces");
+                    otlpOptions.Protocol = OtlpExportProtocol.HttpProtobuf;
+                })
+                .Build();
 
             using var loggerFactory = LoggerFactory.Create(builder =>
             {
@@ -27,6 +37,8 @@ namespace OpenTelemetryConsoleLogger
                         otlpOptions.Endpoint = new Uri("http://localhost:5341/ingest/otlp/v1/logs");
                         otlpOptions.Protocol = OtlpExportProtocol.HttpProtobuf;
                     });
+                    options.IncludeScopes = true;
+                    options.IncludeFormattedMessage = true;
                 });
 
                 // builder.AddSeq("http://localhost:5341");
@@ -71,6 +83,11 @@ namespace OpenTelemetryConsoleLogger
 
                 var classA = serviceProvider.GetRequiredService<ClassA>();
                 classA.DoWork(logger);
+
+                using (ActivitySource.StartActivity("IntermediateWork"))
+                {
+                    logger.LogInformation("Continuing with intermediate work");
+                }
 
                 var classB = serviceProvider.GetRequiredService<ClassB>();
                 classB.DoWork(logger);
